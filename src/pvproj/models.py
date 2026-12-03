@@ -102,13 +102,14 @@ def mlp_predict(model, X) -> np.ndarray:
 
 # ---------- generic PyTorch training loop (sequence models and later problems) ----------
 def fit_torch(model, train_inputs, ytr, val_inputs, yva, lr, seed, max_epochs=300, patience=25,
-              batch=256, clip=1.0):
+              batch=256, clip=1.0, loss_fn=None):
     """Same loop as train_mlp, but for any model whose forward takes several tensors.
     train_inputs / val_inputs: tuples of tensors on DEVICE, all with the same first dimension.
     clip: gradient-norm clipping (W15: keeps RNN gradients from exploding); None to disable.
+    loss_fn: defaults to mean squared error (regression); pass nn.CrossEntropyLoss(...) for classification.
     The caller builds the model AFTER set_seed(seed), so the initial weights are reproducible."""
     opt = torch.optim.Adam(model.parameters(), lr=lr)
-    loss_fn = nn.MSELoss()
+    loss_fn = loss_fn or nn.MSELoss()
     gen = torch.Generator(device=DEVICE).manual_seed(seed)
     n = len(ytr)
     best, best_state, wait, hist = np.inf, None, 0, {"train": [], "val": []}

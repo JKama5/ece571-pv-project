@@ -49,6 +49,12 @@ _Last updated: 2026-12-03_
   windows; cross-day windows + new_day flag. Forecast (window only) beats persistence ~25% in both cities.
   Amherst best overall: XGBoost on 6-reading window + weather at t, 14.25 ± 0.08 (vs 15.70 single-step).
   LSTM/GRU never beat flattened XGBoost; LSTM gets worse with longer K in Davis.
+- **Problem 1 classification** (`scripts/p1_classification.py`): 7 classifiers (logreg W03, k-NN W04,
+  RBF SVM W05, RF W06, Gaussian NB W07, XGBoost, MLP W13 on GPU) x sky {strict, loose, strict_nocloud}
+  + regime {nolag, lag}, Davis and Amherst. Best balanced accuracy: sky strict 0.827 (Davis XGBoost),
+  0.827 (Amherst MLP); regime 0.965 Davis, 0.811 Amherst (RF lag). Loose (DHI/DNI) -> 0.99 = leak.
+  Without cloud type, sky drops to 0.74 / 0.59. Naive Bayes worst (correlated features). Hardest
+  classes: partly cloudy vs overcast, and medium regime.
 - **Course connections** to jackkamataris.com/ece571 lectures are in the writeup doc.
 - **Don't run two experiment scripts at once:** `log_result` reads and rewrites results.csv, so
   simultaneous runs can drop rows (checked 2026-12-03: none were lost).
@@ -73,7 +79,7 @@ _Last updated: 2026-12-03_
 2. ~~MLP~~ done; Jack still to go through `p2_mlp.py` line by line.
 3. ~~Cross-city zero-shot~~ and ~~3yr vs 6yr ablation~~ done.
 4. ~~LSTM/GRU sequence models~~ done (cross_day=True, K up to 12). Problem 2 is complete.
-5. Next: Problems 1 (classification), 3 (dimension reduction), 4 (semi-supervised learning) and 5 (transfer
+5. ~~Problem 1~~ done. Next: Problems 3 (dimension reduction), 4 (semi-supervised learning) and 5 (transfer
    from Davis 6yr to Amherst).
 
 The deadline is close (12/09), so the plan is one solid classical model and one deep model per problem
