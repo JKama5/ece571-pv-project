@@ -31,6 +31,34 @@ The last line should print `True NVIDIA GeForce MX550`. Update the NVIDIA driver
 plugged in while training. Scripts pick the device with `"cuda" if torch.cuda.is_available() else "cpu"`,
 so the same code runs on CPU and GPU.
 
+## Running each problem
+
+Activate the environment first (`.venv\Scripts\activate` on Windows, `source .venv/bin/activate` elsewhere).
+On Windows with CUDA, set `CUBLAS_WORKSPACE_CONFIG=:4096:8` (PowerShell: `$env:CUBLAS_WORKSPACE_CONFIG=":4096:8"`)
+so PyTorch runs deterministically. Every script appends its metrics to `results/results.csv`, writes its own
+summary CSVs to `results/` and figures to `results/figures/`. **Run one script at a time**: they all append to
+the same `results.csv`.
+
+| Problem | Command | What it does | Time on an MX550 |
+|---|---|---|---|
+| Data | `python scripts/data_overview.py` | Dataset summary table + 7 data figures | < 1 min |
+| 2 | `python scripts/p2_baselines.py <city>` | Persistence and ridge baselines | < 1 min |
+| 2 | `python scripts/p2_xgboost.py <city>` | XGBoost, tuned on validation, with and without lags | ~1 min |
+| 2 | `python scripts/p2_mlp.py <city>` | MLP (PyTorch, GPU) | ~2 min |
+| 2 | `python scripts/p2_rf_knn.py <city>` | Random forest and k-NN | ~2 min |
+| 2 | `python scripts/p2_sequence.py <city>` | LSTM / GRU / XGBoost on K-step windows, forecast and nowcast | ~5 min |
+| 2 | `python scripts/p2_cross_city.py` | Zero-shot Davis 6yr -> Huron, Santa Barbara, La Jolla, Amherst | ~3 min |
+| 2 | `python scripts/p2_ablation.py` | 3yr vs 6yr, history curve, cloud-type label shift | ~5 min |
+| 2 | `python scripts/p2_case_snow.py` | Snow case study (needs `p2_xgboost.py amherst` first) | < 1 min |
+| 2 | `python scripts/p2_summary.py` | Rebuilds the Problem 2 comparison table and figures | < 1 min |
+| 1 | `python scripts/p1_classification.py <city>` | 7 classifiers x sky and regime labels, confusion matrices | ~5 min |
+| 3 | `python scripts/p3_dimension_reduction.py <city>` | PCA, kernel PCA, autoencoder at d = 2/5/10; reduced vs raw | ~10 min |
+| 3 | `python scripts/p3_figures.py <city>` | Problem 3 figures + t-SNE / UMAP maps (after the line above) | ~2 min |
+| 4 | `python scripts/p4_semi_supervised.py <city>` | 5-100% labels: self-training, label propagation, co-training, AE pretraining | ~7 min |
+
+`<city>` is `davis` or `amherst` (the spec's same-city cities); an optional second argument picks the
+sheet span (`3yr` default, `6yr`).
+
 ## Layout
 
 | Path | What |

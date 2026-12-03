@@ -55,6 +55,18 @@ _Last updated: 2026-12-03_
   0.827 (Amherst MLP); regime 0.965 Davis, 0.811 Amherst (RF lag). Loose (DHI/DNI) -> 0.99 = leak.
   Without cloud type, sky drops to 0.74 / 0.59. Naive Bayes worst (correlated features). Hardest
   classes: partly cloudy vs overcast, and medium regime.
+- **Problem 3 dimension reduction** (`scripts/p3_dimension_reduction.py` + `scripts/p3_figures.py`,
+  reducers in `src/pvproj/reduce.py`): PCA / kernel PCA / autoencoder at d = 2, 5, 10 -> logreg/XGBoost
+  (sky, strict features) and ridge/XGBoost (power, lag features). Reduction never helps: PCA d=10 is
+  within 0.01 balanced accuracy on sky but 14-25% worse RMSE on power. No PCA elbow (90% needs 15-17
+  comps). Autoencoder reconstructs 12-26x better than PCA but predicts no better. Trustworthiness:
+  t-SNE 0.997, UMAP 0.99, AE 0.96, KPCA 0.82-0.86, PCA 0.79.
+- **Problem 4 semi-supervised** (`scripts/p4_semi_supervised.py`): p = 5/10/30/50/100% labels, power
+  (self-training XGB, harmonic label propagation, AE-pretrained MLP) and sky (self-training XGB, label
+  spreading, co-training). At 10%: AE pretraining beats supervised MLP by 3.3% (Davis) / 1.8% (Amherst)
+  nRMSE, 2/3 seeds; at 5% by ~4%, 3/3 seeds. Self-training helps Amherst sky (+0.013 at 10%). Label
+  propagation and co-training hurt everywhere. Supervised curves are nearly flat: labels aren't the
+  bottleneck.
 - **Course connections** to jackkamataris.com/ece571 lectures are in the writeup doc.
 - **Don't run two experiment scripts at once:** `log_result` reads and rewrites results.csv, so
   simultaneous runs can drop rows (checked 2026-12-03: none were lost).
@@ -69,6 +81,7 @@ _Last updated: 2026-12-03_
 - Jack's Dell Inspiron 2-in-1 has an NVIDIA MX550 (2 GB). That's plenty: the planned models have
   roughly 6k–85k parameters, and a full city of data is about 2 MB. Setup steps are in `README.md`,
   "GPU setup".
+- The professor confirmed (2026-12-03) the MX550 is fine, so Turing is optional.
 - Jack requested a WPI Turing HPC account on 2026-12-03 and is waiting on it. Turing uses SLURM
   (`ssh <user>@turing.wpi.edu`, needs the WPI network or the GlobalProtect VPN; `--gres=gpu:1`; the
   `academic` partition has A30s; `--account` is the course or professor's account, not the username). Docs:
@@ -79,13 +92,14 @@ _Last updated: 2026-12-03_
 2. ~~MLP~~ done; Jack still to go through `p2_mlp.py` line by line.
 3. ~~Cross-city zero-shot~~ and ~~3yr vs 6yr ablation~~ done.
 4. ~~LSTM/GRU sequence models~~ done (cross_day=True, K up to 12). Problem 2 is complete.
-5. ~~Problem 1~~ done. Next: Problems 3 (dimension reduction), 4 (semi-supervised learning) and 5 (transfer
+5. ~~Problems 1, 3 and 4~~ done. Next: Problem 5 (transfer
    from Davis 6yr to Amherst).
 
 The deadline is close (12/09), so the plan is one solid classical model and one deep model per problem
 before any extra sweeps. Leave time for the report.
 
 ## Open questions
-- **Ask the professor:** does a laptop GPU (MX550) satisfy the GPU requirement, or must it be Turing?
-- **Ask the professor:** which paper does the spec mean by "comparison to the paper's findings"?
+- **Answered 2026-12-03:** "the paper" in the spec's "comparison to the paper's findings" is Jack's own report;
+  there is no external paper.
+- **Answered 2026-12-03:** the laptop GPU (MX550) satisfies the professor's GPU requirement; Turing is not needed.
 - **Report:** needs a paragraph disclosing AI use.
