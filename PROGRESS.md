@@ -16,6 +16,22 @@ _Last updated: 2026-12-03_
 
   Davis validation RMSE (about 23.6) is much worse than its test RMSE, probably because the validation and
   test periods fall in different seasons. Worth mentioning in the report.
+- **This laptop set up** (2026-12-03): `.venv` via pip (no uv), torch 2.14.1+cu130 sees the MX550, 26 tests pass.
+- **Data overview** (`scripts/data_overview.py`): `results/data_summary.csv` + 7 `data_*.png` figures.
+  Amherst is 26% overcast vs 6-9% elsewhere; albedo correlates +0.73 with power in Davis but -0.38 in Amherst (snow).
+- **Problem 2 XGBoost** (`scripts/p2_xgboost.py`, tuned on validation, GPU): test RMSE mean over 3 seeds
+
+  | City | XGBoost nolag | XGBoost lag |
+  |---|---|---|
+  | Davis | 11.98 ± 0.14 | 9.82 ± 0.12 |
+  | Amherst | 20.08 ± 0.05 | 15.70 ± 0.03 |
+
+  `scripts/p2_summary.py` rebuilds `results/p2_summary.csv` and `p2_compare*.png` from results.csv.
+- **Snow case study** (`scripts/p2_case_snow.py`): Amherst 2020-10-31 clear sky but 0 kW until noon
+  (albedo 0.87). Candidate for the video's "most interesting finding".
+- **Writeup doc** for the report and video: https://claude.ai/artifact/Bp7YJNJs7LyZsxEAQFpCGy
+  (report structure, data, protocol, Problem 2, figures index, slide plan, AI disclosure). Add each new
+  result and figure there as it is made.
 
 ## Compute
 - The professor said the models must run on a GPU.
@@ -28,7 +44,7 @@ _Last updated: 2026-12-03_
   https://docs.turing.wpi.edu/.
 
 ## Next up (Problem 2: regression)
-1. XGBoost on the same-city split, built with Jack line by line from the `p2_baselines.py` pattern.
+1. ~~XGBoost~~ done; Jack still to go through `p2_xgboost.py` line by line.
 2. An MLP: the first PyTorch script, which sets the CPU/GPU device pattern.
 3. Cross-city zero-shot: train on one city, test on another.
 4. An LSTM using `make_windows`. The spec's K=12 is longer than one day (11 readings), so either use
