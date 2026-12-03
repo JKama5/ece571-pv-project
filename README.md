@@ -54,6 +54,7 @@ the same `results.csv`.
 | 1 | `python scripts/p1_classification.py <city>` | 7 classifiers x sky and regime labels, confusion matrices | ~5 min |
 | 3 | `python scripts/p3_dimension_reduction.py <city>` | PCA, kernel PCA, autoencoder at d = 2/5/10; reduced vs raw | ~10 min |
 | 3 | `python scripts/p3_figures.py <city>` | Problem 3 figures + t-SNE / UMAP maps (after the line above) | ~2 min |
+| 5 | `python scripts/p5_transfer.py` | Davis 6yr -> 4 targets with k = 10-1000 labels: zero-shot, few-shot, recalibration, fine-tuning, pooling | ~10 min |
 | 4 | `python scripts/p4_semi_supervised.py <city>` | 5-100% labels: self-training, label propagation, co-training, AE pretraining | ~7 min |
 
 `<city>` is `davis` or `amherst` (the spec's same-city cities); an optional second argument picks the

@@ -67,6 +67,13 @@ _Last updated: 2026-12-03_
   nRMSE, 2/3 seeds; at 5% by ~4%, 3/3 seeds. Self-training helps Amherst sky (+0.013 at 10%). Label
   propagation and co-training hurt everywhere. Supervised curves are nearly flat: labels aren't the
   bottleneck.
+- **Problem 5 transfer** (`scripts/p5_transfer.py`): Davis 6yr -> Amherst/Huron/SB/La Jolla 3yr,
+  k = 10/50/100/500/1000 target labels; zero-shot, few-shot (ridge/XGB/MLP), recalibration (linear,
+  seasonal), fine-tuning (head/all), pooled XGBoost. Transfer beats both baselines at k >= 50 everywhere
+  and at k = 10 except Amherst (negative transfer vs zero-shot there). Amherst k=100: pooled 17.66 vs
+  zero-shot 18.52 vs few-shot 19.23. Zero-shot over-predicts in summer, under in winter at every target
+  (consistent with tilt); recal slope ~1 (scale transfers).
+- **All five problems have results.** Remaining: report + slides + video, Jack's line-by-line review.
 - **Course connections** to jackkamataris.com/ece571 lectures are in the writeup doc.
 - **Don't run two experiment scripts at once:** `log_result` reads and rewrites results.csv, so
   simultaneous runs can drop rows (checked 2026-12-03: none were lost).
@@ -87,13 +94,12 @@ _Last updated: 2026-12-03_
   `academic` partition has A30s; `--account` is the course or professor's account, not the username). Docs:
   https://docs.turing.wpi.edu/.
 
-## Next up (Problem 2: regression)
+## Next up
 1. ~~XGBoost~~ done; Jack still to go through `p2_xgboost.py` line by line.
 2. ~~MLP~~ done; Jack still to go through `p2_mlp.py` line by line.
 3. ~~Cross-city zero-shot~~ and ~~3yr vs 6yr ablation~~ done.
 4. ~~LSTM/GRU sequence models~~ done (cross_day=True, K up to 12). Problem 2 is complete.
-5. ~~Problems 1, 3 and 4~~ done. Next: Problem 5 (transfer
-   from Davis 6yr to Amherst).
+5. ~~Problems 1, 3, 4 and 5~~ done. Next: write the report and slides from the writeup doc.
 
 The deadline is close (12/09), so the plan is one solid classical model and one deep model per problem
 before any extra sweeps. Leave time for the report.
