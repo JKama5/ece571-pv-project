@@ -1,0 +1,379 @@
+Machine Learning Course Project
+
+Photovoltaic (Solar) Power Prediction on Large-Scale Spatiotemporal Data
+
+A multi-paradigm ML project built on a real-world solar irradiance & PV-output dataset.
+
+ 
+1. Project Background
+
+The global transition to renewable energy has made photovoltaic (PV) arrays one of the fastest-growing electricity sources. Unlike dispatchable plants, PV generation is intrinsically intermittent: it depends on weather (irradiance, clouds, temperature, wind) that changes minute to minute. Accurate, very-short-term forecasts of a PV array’s output power are therefore essential for grid operators — they let operators balance load, smooth ramps, avoid voltage flicker, and decide when to charge or discharge storage.
+
+In this project you will use the given dataset to explore FIVE learning paradigms — supervised classification, supervised regression, dimension reduction for classification/regression, semi-supervised learning, and transfer learning. For every problem you are encouraged to try both classical and deep-learning methods, and your BEST result (not just your first attempt) is what is graded.
+2. Provided Data (The Excel file in Files)
+
+The Excel file "Further Consolidated Data, HnL.xlsx" contains 9 sheets. Each row is one 30-minute measurement taken between 10:00 and ~14:30 local solar time (the productive mid-day window), so each city-year has ~4,019 rows.
+
+    5 cities × 3-year data (2014–2016): Amherst (MA), Davis (CA), Huron (SD), Santa Barbara (CA), La Jolla (CA).
+    4 cities × 6-year data (2011–2016): Davis, Huron, Santa Barbara, La Jolla (Amherst has only 2018–2020).
+    Each sheet name encodes the city and the year span, e.g. "Davis 5hr-daily ’11-’16".
+
+Columns (22 total):
+
+Column
+	
+
+Type
+	
+
+Meaning / Notes
+
+Year, Month, Day, Hour, Minute
+	
+
+int
+	
+
+Timestamp of the sample (temporal features).
+
+DHI
+	
+
+int
+	
+
+Diffuse Horizontal Irradiance (W/m²).
+
+DNI
+	
+
+int
+	
+
+Direct Normal Irradiance (W/m²).
+
+GHI
+	
+
+int
+	
+
+Global Horizontal Irradiance (W/m²) — total sunlight.
+
+Clearsky DHI/DNI/GHI
+	
+
+int
+	
+
+Irradiance expected under a perfectly clear sky (no clouds).
+
+Cloud Type
+	
+
+int
+	
+
+NSRDB cloud-type code (0 = clear; 1–12 = various cloud genera). Sparse, ~10 classes.
+
+Dew Point
+	
+
+float
+	
+
+Atmospheric dew point temperature (°C).
+
+Solar Zenith Angle
+	
+
+float
+	
+
+Sun elevation geometry (degrees).
+
+Surface Albedo
+	
+
+float
+	
+
+Fraction of light reflected by the ground.
+
+Wind Speed
+	
+
+float
+	
+
+Wind speed (m/s).
+
+Precipitable Water
+	
+
+float
+	
+
+Integrated atmospheric water vapor (cm).
+
+Wind Direction
+	
+
+int
+	
+
+Wind direction (degrees).
+
+Relative Humidity
+	
+
+float
+	
+
+Relative humidity (%).
+
+Temperature
+	
+
+float
+	
+
+Ambient air temperature (°C).
+
+Pressure
+	
+
+int
+	
+
+Atmospheric pressure (mb).
+
+Output Power
+	
+
+float
+	
+
+TARGET — PV array output power (kW). ~4 missing rows in Amherst; scale differs per city.
+
+ 
+
+Key data facts you must design around:
+
+    Output Power has a DIFFERENT physical scale in every city (max ranges from ~72 kW in La Jolla to ~263 kW in Davis).
+    The data is a TIME SERIES. Never randomly shuffle when splitting; always split chronologically (earlier rows = train, later rows = test) or use the same-city / cross-city protocol below.
+    Cloud Type is categorical with uneven frequencies — treat it as a category (one-hot / embedding), not a number.
+
+3. Experimental Setting
+
+To make results comparable across the class, all problems should follow one of these data protocols and a shared preprocessing recipe.
+3.1 Data protocols
+
+    Same-city (in-distribution): train and evaluate inside ONE city sheet. Split chronologically, e.g. first 80% train, last 20% test. Report mean ± std over 3 random seeds.
+    Cross-city (out-of-distribution): train on a SOURCE city, test on a different TARGET city with zero overlap. This is the hard but realistic case study.
+    3-year vs 6-year ablation: compare a model trained on a city’s 3-year sheet vs its 6-year sheet to see whether more history helps.
+
+3.2 Preprocessing recipe (recommended, no guarantee on performance)
+
+    Drop or interpolate the ~4 missing Output Power rows (Amherst); do NOT let NaN leak into training.
+    Engineer features: Clear-Sky Index = GHI / Clearsky GHI; sin/cos of Hour and Day-of-Year for periodicity; lag features of Output Power (t-1, t-2) when doing sequence models.
+    Standardize/normalize numerical inputs (fit scaler on TRAIN only to avoid leakage).
+    For sequence models (LSTM/GRU/TCN/Transformer): build sliding windows of the last K=6–12 steps to predict the next step(s).
+    Fix random seeds; report them. Keep your train/test split indices identical across all methods you compare.
+
+4. Coding Problems
+
+Five problems, one per paradigm. Each is self-contained but they build on the same data. Deep-learning methods are explicitly allowed (and rewarded) for every problem. Try as many methods as you can; your BEST result is what is graded.
+Problem 1 — Supervised Classification
+
+Objective: predict a DISCRETE label from the meteorological/irradiance features.
+Setup:
+
+    Sky-condition class from the Clear-Sky Index k = GHI / Clearsky GHI: Clear (k≈0.85–1.0), Partly cloudy (0.4–0.85), Overcast (<0.4). Multi-class (3). WARNING: do not use GHI or Clearsky GHI verbatim as features — that would leak the label; use the other weather variables.
+    Generation-regime class: bin Output Power into Low / Medium / High (terciles) per city. Multi-class (3).
+
+Deliverable:
+
+    A classification pipeline + a confusion matrix and per-class metrics; discuss which sky/regime classes are hardest and why.
+
+Problem 2 — Supervised Regression (core task)
+
+Objective: predict the continuous Output Power from the 21 input features.
+Setup:
+
+    Same-city: chronological 80/20 split on one city (try Davis and Amherst).
+    Cross-city (zero-shot): train on Davis (6yr), test on Huron / Santa Barbara / La Jolla. Normalize per city.
+    Sequence variant: feed the last K=12 steps, predict the next step’s Output Power (very-short-term forecast).
+
+Deliverable:
+
+    RMSE / MAE for every method and setup; learning-curve or prediction-vs-truth plot.
+
+Problem 3 — Dimension Reduction for Classification/Regression
+
+Objective: compress the high-dimensional irradiance + weather feature space into a lower-dimensional representation, then USE that representation as input to a classifier or regressor (Problems 1 and 2). Dimension reduction is unsupervised — it ignores the Output Power / sky-condition labels while learning — but its payoff is measured by how much it helps a downstream supervised model.
+Setup:
+
+    Reduce the raw feature vector (DHI, DNI, GHI, temperatures, wind, clear-sky index, time encodings, lag features …) to d = 2 / 5 / 10 components and feed the reduced features to (a) the Problem-1 sky-condition classifier and (b) the Problem-2 Output-Power regressor.
+    Compare “reduce-then-predict” against “predict on raw features” — the whole point is to see whether compression hurts or helps.
+    Choose d via the explained-variance curve / elbow; justify it.
+
+Deliverable:
+
+    Intrinsic quality: reconstruction error (MSE of AE/VAE) and the explained-variance ratio of PCA/KPCA (how much variance the d components retain).
+    Downstream quality: report Accuracy (classification) and RMSE / MAE (regression) of the model trained on reduced features, and compare to the same model on raw features.
+    Visualization: a 2-D t-SNE / UMAP scatter colored by sky-condition label or Output-Power bin.
+
+Problem 4 — Semi-supervised Learning
+
+Objective: learn when ONLY A FRACTION of labels are available — realistic because PV sensors fail and labeled history is scarce. Keep the unlabeled majority useful.
+Setup:
+
+    Pick a base task (regression of Output Power, or the Problem-1 classification).
+    Randomly withhold labels so only p ∈ {10%, 30%, 50%} of training samples are labeled; the rest are unlabeled. Test on the FULL held-out test set.
+
+Deliverable:
+
+    Plot a LABEL-EFFICIENCY CURVE: task metric vs % labels used, comparing your SSL model to a supervised-only model trained on the same p% (the gap = value of unlabeled data).
+    Evaluate if at 10% labels your SSL method can beat the 10%-supervised baseline.
+
+Problem 5 — Transfer Learning
+
+Objective: exploit a DATA-RICH source city to help a DATA-POOR target city — the cross-city challenge.
+Setup:
+
+    SOURCE = Davis (6yr, rich). TARGET = Amherst (3yr, scarce) or any 3yr-only city.
+    Baselines to beat: (a) Zero-shot = source model applied directly to target; (b) Few-shot = model trained ONLY on target’s small labeled set.
+    Your job: a transfer method that beats both baselines on the target domain.
+
+Deliverable:
+
+    Target-domain RMSE/accuracy for Zero-shot, Few-shot, and your transfer method, in one table; discuss what transferred and what did not.
+
+5. Suggested Evaluation Metrics
+5.1 Classification metrics (Problem 1)
+
+Use these for the sky-condition / regime labels. Because the classes are imbalanced (clear-sky dominates), prefer macro-averaged metrics over raw accuracy.
+
+    Balanced accuracy — mean of per-class recall; summarizes imbalanced performance in one number; higher is better.
+    Confusion matrix — required as a figure; shows exactly which regimes get confused (e.g., partly-cloudy ↔ cloudy).
+
+5.2 Regression metrics (Problem 2)
+
+Use these for any continuous target such as Output Power (kW) or the clear-sky index. Notation: yᵢ = ground truth, ŷᵢ = prediction, ȳ = mean of y, n = number of test samples.
+
+    RMSE — √(1/n · Σ(yᵢ − ŷᵢ)²). Root-mean-square error, in the same physical unit as the target (kW), so it is directly interpretable. Sensitive to large errors (squares them); lower is better.
+    MAE — (1/n) · Σ|yᵢ − ŷᵢ|. Mean absolute error. Robust to outliers and easy to explain to non-ML stakeholders; lower is better.
+
+Reporting rule: give every regression number as mean ± std over ≥ 3 random seeds, and always report RMSE together with nRMSE so cross-city results are comparable.
+5.3 Dimension-reduction metrics (Problem 3)
+
+For Problem 3 the representation is learned unsupervised, but it is judged by (a) how well it reconstructs the inputs and (b) how useful it is for the downstream classifier / regressor.
+
+Intrinsic (reconstruction / compression quality):
+
+    Reconstruction MSE — mean squared error between the original features x and their reconstruction x-hat from the decoder (AE / VAE). Lower = the bottleneck preserves more information; lower is better.
+    Explained-variance ratio (PCA / KPCA) — fraction of total variance captured by the first d components, sum(lambda_i) / sum(lambda_all). 1 = lossless; report the cumulative curve; higher is better.
+    Hold-out reconstruction error vs d — plot reconstruction MSE against the number of components; pick d at the knee.
+
+Downstream (the grade driver — reuse 5.1 / 5.2):
+
+    Classification: balanced accuracy of the Problem-1 classifier trained on the d reduced features (vs on raw features).
+    Regression: RMSE/MAE of the Problem-2 regressor trained on the reduced features (vs on raw features).
+
+Visualization quality (optional but encouraged):
+
+    Trustworthiness / continuity (for t-SNE / UMAP 2-D maps) — do nearest neighbors in the embedding match neighbors in the original space? Higher = better.
+    A 2-D scatter colored by sky-condition or Output-Power bin, inspected for separated structure.
+
+5.4 Semi-supervised metrics (Problem 4)
+
+The point of Problem 4 is label efficiency — how good can you get with few labels.
+
+    Label-efficiency curve — plot the chosen metric (Macro-F1 or nRMSE) on the y-axis vs the labeled fraction (10% / 30% / 50%) on the x-axis. Required as a figure.
+    Gain over supervised-only — at each label fraction, gain = metric_SSL − metric_supervised_only_trained_on_same_labels; positive = the unlabeled data helped; higher (less negative) is better.
+    AUC of the label-efficiency curve — single-number summary of how fast performance rises as labels are added; higher is better.
+
+5.5 Transfer-learning metrics (Problem 5)
+
+SOURCE = Davis, TARGET = Amherst (or any city pair you choose). Evaluate how much the model trained on the source helps on the target.
+
+    Zero-shot performance — metric on TARGET using the source-trained model with no target fine-tuning.
+    Few-shot / fine-tuned performance — metric after updating on k target samples (k = 10 / 50 / 100).
+    Transfer gain — gain = metric_target − metric_source_only_baseline (a model trained only on target data). Positive = transfer helped; negative = negative transfer (report it honestly).
+
+6. Grading Scheme (best result wins)
+
+Grading rewards EXPLORATION and your BEST achieved metric, not just a single method. Structure (suggested 100 pts):
+
+Component
+	
+
+Points
+	
+
+What earns it
+
+Correctness & reproducibility
+	
+
+20
+	
+
+Code runs, fixed seeds, no leakage, splits documented.
+
+Breadth of methods
+	
+
+20
+	
+
+Multiple classical + at least one deep method per problem; ablation table.
+
+Best metric (leaderboard)
+	
+
+30
+	
+
+Your best RMSE / Accuracy / transfer gain etc. vs baselines.
+
+Analysis & insight
+	
+
+20
+	
+
+Why methods work, failure modes, comparison to the paper’s findings.
+
+Report + code + video clarity
+	
+
+10
+	
+
+Clear write-up and presentation (see §7).
+7. Submission Requirements
+
+Submit ALL of the following as one bundle (e.g., a zipped folder or a Git repository link):
+
+    Report (PDF or DOCX, 8–12 pages): background, data description, methods, experimental setup, results tables/figures, discussion, limitations, and a reproducibility section (seeds, environment, how to run).
+    Code: a runnable repository with requirements.txt (or environment.yml), a README explaining how to run each problem, and saved result artifacts (a results.csv / results.json with your final metrics).
+    Video presentation (8–12 minutes): a screencast walking through your report — motivation, methods, key results, and the single most interesting finding. Provide a shareable link (e.g., YouTube unlisted, Google Drive, or Panopto). Speaking over slides is expected; a silent slideshow is not enough.
+
+Reproducibility: fixed seeds, the exact train/test split indices, and the package versions you used.
+
+Submission Deadline: The project is due by 11:59:59 PM on 12/09/2026 (Wednesday). No excuses or extensions will be granted.
+
+    Late Penalty: There will be 20-point penalty per day, until no point left.
+    Grade A (>= 90), B (80-89), C (70-79), D (60-69), F (< 60)
+
+8. Vibe Coding Policy
+
+Vibe coding (using AI coding assistants such as Copilot / ChatGPT to help write and iterate your code) IS ALLOWED for this project.
+
+    You must UNDERSTAND and be able to EXPLAIN every line/method you submit/evaluate.
+    You must DISCLOSE AI assistance in your report (one short paragraph: what tools, for what parts).
+    Generated code must be ORIGINAL/modified by you and correctly attributed; copying another student’s work or a published solution verbatim is academic dishonesty and will be reported.
+    The model weights / metrics you report must come from runs YOU executed and can reproduce.
+

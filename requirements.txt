@@ -1,5 +1,6 @@
 # Python 3.11. Install: uv pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu && uv pip install -e .
-# (On a GPU machine, drop the extra index to get the CUDA build of torch.)
+# GPU: on Linux, drop the extra index (PyPI's torch is the CUDA build). On Windows, PyPI's torch is CPU-only:
+# use the cuXXX index from pytorch.org instead (see README, "GPU setup").
 numpy==2.4.6
 pandas==3.0.6
 pyarrow==26.0.0
