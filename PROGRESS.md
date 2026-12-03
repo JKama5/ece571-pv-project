@@ -27,6 +27,10 @@ _Last updated: 2026-12-03_
   | Amherst | 20.08 ± 0.05 | 15.70 ± 0.03 |
 
   `scripts/p2_summary.py` rebuilds `results/p2_summary.csv` and `p2_compare*.png` from results.csv.
+- **Problem 2 MLP** (`scripts/p2_mlp.py`, PyTorch on the MX550, ~2-6 s per run; the template for later
+  PyTorch scripts): test RMSE Davis nolag 12.22 ± 0.26, lag **9.58 ± 0.07** (best in Davis);
+  Amherst nolag 20.23 ± 0.19, lag 15.96 ± 0.11 (XGBoost lag 15.70 still best). Run with
+  `CUBLAS_WORKSPACE_CONFIG=:4096:8` set to silence the determinism warning.
 - **Snow case study** (`scripts/p2_case_snow.py`): Amherst 2020-10-31 clear sky but 0 kW until noon
   (albedo 0.87). Candidate for the video's "most interesting finding".
 - **Writeup doc** for the report and video: https://claude.ai/artifact/Bp7YJNJs7LyZsxEAQFpCGy
@@ -45,7 +49,7 @@ _Last updated: 2026-12-03_
 
 ## Next up (Problem 2: regression)
 1. ~~XGBoost~~ done; Jack still to go through `p2_xgboost.py` line by line.
-2. An MLP: the first PyTorch script, which sets the CPU/GPU device pattern.
+2. ~~MLP~~ done; Jack still to go through `p2_mlp.py` line by line.
 3. Cross-city zero-shot: train on one city, test on another.
 4. An LSTM using `make_windows`. The spec's K=12 is longer than one day (11 readings), so either use
    `cross_day=True` or K ≤ 11, and state the choice.
