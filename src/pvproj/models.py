@@ -98,3 +98,50 @@ def mlp_predict(model, X) -> np.ndarray:
     model.eval()
     with torch.no_grad():
         return model(X).cpu().numpy()
+
+
+# ---------- generic PyTorch training loop (sequence models and later problems) ----------
+def fit_torch(model, train_inputs, ytr, val_inputs, yva, lr, seed, max_epochs=300, patience=25,
+              batch=256, clip=1.0):
+    """Same loop as train_mlp, but for any model whose forward takes several tensors.
+    train_inputs / val_inputs: tuples of tensors on DEVICE, all with the same first dimension.
+    clip: gradient-norm clipping (W15: keeps RNN gradients from exploding); None to disable.
+    The caller builds the model AFTER set_seed(seed), so the initial weights are reproducible."""
+    opt = torch.optim.Adam(model.parameters(), lr=lr)
+    loss_fn = nn.MSELoss()
+    gen = torch.Generator(device=DEVICE).manual_seed(seed)
+    n = len(ytr)
+    best, best_state, wait, hist = np.inf, None, 0, {"train": [], "val": []}
+    for epoch in range(max_epochs):
+        model.train()
+        order = torch.randperm(n, device=DEVICE, generator=gen)
+        total = 0.0
+        for i in range(0, n, batch):
+            idx = order[i:i + batch]
+            loss = loss_fn(model(*(t[idx] for t in train_inputs)), ytr[idx])
+            opt.zero_grad()
+            loss.backward()
+            if clip is not None:
+                nn.utils.clip_grad_norm_(model.parameters(), clip)
+            opt.step()
+            total += loss.item() * len(idx)
+        model.eval()
+        with torch.no_grad():
+            val_loss = loss_fn(model(*val_inputs), yva).item()
+        hist["train"].append(total / n); hist["val"].append(val_loss)
+        if val_loss < best:
+            best, wait = val_loss, 0
+            best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+        else:
+            wait += 1
+            if wait >= patience:
+                break
+    model.load_state_dict(best_state)
+    hist["best_epoch"] = int(np.argmin(hist["val"]))
+    return model, hist
+
+
+def predict_torch(model, inputs) -> np.ndarray:
+    model.eval()
+    with torch.no_grad():
+        return model(*inputs).cpu().numpy()
