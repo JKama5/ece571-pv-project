@@ -11,7 +11,7 @@ Differences from XGBoost that the script has to handle:
 - No built-in early stopping: the loop below scores validation after every epoch, keeps the best
   weights, and stops after PATIENCE epochs without improvement.
 
-This is the template for every later PyTorch script (the device line, the training loop).
+The model, the training loop and the device line live in src/pvproj/models.py, shared with later scripts.
 
 Run:  .venv\\Scripts\\python scripts/p2_mlp.py davis
 """
@@ -26,12 +26,12 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import torch
-from torch import nn
 from sklearn.preprocessing import StandardScaler
 
 from pvproj.data import ROOT, load
 from pvproj.features import add_features, regression_features
 from pvproj.metrics import regression_report
+from pvproj.models import DEVICE as device, mlp_predict, to_matrix, train_mlp
 from pvproj.results import log_result
 from pvproj.seeds import SEEDS, set_seed
 from pvproj.splits import get_split
@@ -40,7 +40,6 @@ city = sys.argv[1] if len(sys.argv) > 1 else "davis"
 span = sys.argv[2] if len(sys.argv) > 2 else "3yr"
 setup = f"same_city/{city}_{span}"
 FIG = ROOT / "results" / "figures"
-device = "cuda" if torch.cuda.is_available() else "cpu"
 print("device:", device, torch.cuda.get_device_name(0) if device == "cuda" else "")
 
 MAX_EPOCHS, PATIENCE, BATCH = 500, 30, 256
@@ -52,69 +51,9 @@ train, val, test = df.iloc[split.train], df.iloc[split.val], df.iloc[split.test]
 test = test[~test["power_imputed"]]  # never score against interpolated targets
 
 
-def to_matrix(part: pd.DataFrame, feats: list[str]) -> np.ndarray:
-    """Feature matrix with NaN lags replaced by 0 plus a missing-lag indicator column."""
-    X = part[feats].copy()
-    if "power_lag1" in feats:
-        X["lag_missing"] = X["power_lag1"].isna().astype(float)
-        X = X.fillna(0.0)
-    return X.to_numpy(dtype=np.float32)
-
-
-class MLP(nn.Module):
-    def __init__(self, n_in: int, hidden: int, layers: int, dropout: float = 0.1):
-        super().__init__()
-        blocks, width = [], n_in
-        for _ in range(layers):
-            blocks += [nn.Linear(width, hidden), nn.ReLU(), nn.Dropout(dropout)]
-            width = hidden
-        blocks.append(nn.Linear(width, 1))  # one output: power (in standardized units)
-        self.net = nn.Sequential(*blocks)
-
-    def forward(self, x):
-        return self.net(x).squeeze(-1)
-
-
-def train_mlp(seed, hidden, layers, lr, Xtr, ytr, Xva, yva):
-    """Train with early stopping on validation. Returns the best model and the loss history."""
-    set_seed(seed)
-    model = MLP(Xtr.shape[1], hidden, layers).to(device)
-    opt = torch.optim.Adam(model.parameters(), lr=lr)
-    loss_fn = nn.MSELoss()
-    gen = torch.Generator(device=device).manual_seed(seed)  # reproducible shuffling
-    best, best_state, wait, hist = np.inf, None, 0, {"train": [], "val": []}
-    for epoch in range(MAX_EPOCHS):
-        model.train()  # dropout on
-        order = torch.randperm(len(Xtr), device=device, generator=gen)
-        total = 0.0
-        for i in range(0, len(Xtr), BATCH):
-            idx = order[i:i + BATCH]
-            loss = loss_fn(model(Xtr[idx]), ytr[idx])
-            opt.zero_grad()   # clear the previous step's gradients
-            loss.backward()   # backpropagation: d loss / d every weight
-            opt.step()        # move every weight a small step downhill
-            total += loss.item() * len(idx)
-        model.eval()  # dropout off
-        with torch.no_grad():
-            val_loss = loss_fn(model(Xva), yva).item()
-        hist["train"].append(total / len(Xtr)); hist["val"].append(val_loss)
-        if val_loss < best:
-            best, wait = val_loss, 0
-            best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
-        else:
-            wait += 1
-            if wait >= PATIENCE:
-                break
-    model.load_state_dict(best_state)
-    hist["best_epoch"] = int(np.argmin(hist["val"]))
-    return model, hist
-
-
 def predict_kw(model, X, y_scaler):
-    model.eval()
-    with torch.no_grad():
-        z = model(X).cpu().numpy()
-    return y_scaler.inverse_transform(z.reshape(-1, 1)).ravel()
+    """Model output converted from standardized units back to kW."""
+    return y_scaler.inverse_transform(mlp_predict(model, X).reshape(-1, 1)).ravel()
 
 
 for feat_name in ("nolag", "lag"):
@@ -128,7 +67,7 @@ for feat_name in ("nolag", "lag"):
     # ---- 1. tune on validation (seed 0) ----
     tuning = []
     for hidden, layers, lr in itertools.product(GRID["hidden"], GRID["layers"], GRID["lr"]):
-        model, hist = train_mlp(0, hidden, layers, lr, Xtr, ytr, Xva, yva)
+        model, hist = train_mlp(0, hidden, layers, lr, Xtr, ytr, Xva, yva, MAX_EPOCHS, PATIENCE, BATCH)
         val_rmse = regression_report(val["power"], predict_kw(model, Xva, y_scaler))["rmse"]
         tuning.append({"features": feat_name, "hidden": hidden, "layers": layers, "lr": lr,
                        "best_epoch": hist["best_epoch"], "val_rmse": val_rmse})
@@ -143,7 +82,7 @@ for feat_name in ("nolag", "lag"):
     # ---- 2. every seed with the chosen setting; score on test once ----
     for seed in SEEDS:
         t0 = time.perf_counter()
-        model, hist = train_mlp(seed, hidden, layers, lr, Xtr, ytr, Xva, yva)
+        model, hist = train_mlp(seed, hidden, layers, lr, Xtr, ytr, Xva, yva, MAX_EPOCHS, PATIENCE, BATCH)
         secs = time.perf_counter() - t0
         pred = predict_kw(model, Xte, y_scaler)
         m = regression_report(test["power"], pred)

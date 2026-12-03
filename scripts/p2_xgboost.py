@@ -25,12 +25,11 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import torch
-from xgboost import XGBRegressor
 
 from pvproj.data import ROOT, load
 from pvproj.features import add_features, regression_features
 from pvproj.metrics import regression_report
+from pvproj.models import DEVICE as device, make_xgb as make_model
 from pvproj.results import log_result
 from pvproj.seeds import SEEDS, set_seed
 from pvproj.splits import get_split
@@ -40,27 +39,12 @@ span = sys.argv[2] if len(sys.argv) > 2 else "3yr"
 setup = f"same_city/{city}_{span}"
 FIG = ROOT / "results" / "figures"
 FIG.mkdir(parents=True, exist_ok=True)
-device = "cuda" if torch.cuda.is_available() else "cpu"  # XGBoost can train its trees on the GPU
 
 df = add_features(load(city, span))
 split = get_split(city, span)
 train, val, test = df.iloc[split.train], df.iloc[split.val], df.iloc[split.test]
 test = test[~test["power_imputed"]]  # never score against interpolated targets
 GRID = {"max_depth": [3, 5, 7], "learning_rate": [0.03, 0.1]}
-
-
-def make_model(seed: int, max_depth: int, learning_rate: float) -> XGBRegressor:
-    return XGBRegressor(
-        n_estimators=3000,         # upper limit; early stopping picks the real number
-        max_depth=max_depth,       # how many splits deep each tree can go
-        learning_rate=learning_rate,
-        subsample=0.8,             # each tree sees a random 80% of rows ...
-        colsample_bytree=0.8,      # ... and 80% of features: less overfitting, and seeds now matter
-        early_stopping_rounds=100,
-        eval_metric="rmse",
-        random_state=seed,
-        device=device,
-    )
 
 
 for feat_name in ("nolag", "lag"):

@@ -31,6 +31,18 @@ _Last updated: 2026-12-03_
   PyTorch scripts): test RMSE Davis nolag 12.22 ± 0.26, lag **9.58 ± 0.07** (best in Davis);
   Amherst nolag 20.23 ± 0.19, lag 15.96 ± 0.11 (XGBoost lag 15.70 still best). Run with
   `CUBLAS_WORKSPACE_CONFIG=:4096:8` set to silence the determinism warning.
+- **Shared model code** in `src/pvproj/models.py` (`make_xgb`, `MLP`, `train_mlp`, `to_matrix`); the
+  refactored `p2_mlp.py` reproduces its earlier GPU results digit for digit.
+- **Cross-city zero-shot** (`scripts/p2_cross_city.py`, Davis 6yr -> Huron/SB/La Jolla 6yr + Amherst 3yr):
+  power / training-period capacity is essential (raw kW gives nRMSE ~1.2-1.3). Zero-shot XGBoost lag,
+  Davis feature scaling: nRMSE 0.062 / 0.121 / 0.081 / 0.142 vs same-city ceiling 0.044 / 0.072 / 0.062 / 0.124;
+  beats persistence except in Santa Barbara. Per-city feature scaling is worse everywhere. Davis's
+  output per unit of GHI is flat across seasons (Dec/Jun 1.07) while the others swing 1.35-1.44: likely
+  array tilt, which limits transfer (inference, not a known spec). Relevant for Problem 5.
+- **3yr vs 6yr ablation + history curve** (`scripts/p2_ablation.py`): more history barely helps (-4% to +2%)
+  except Santa Barbara (+20% worse). Cause: NSRDB cloud-type labels shift in 2016 in every city (code 0
+  "clear" drops, code 1 "probably clear" jumps; clear-sky index flat). Without cloud-type columns SB 6yr
+  = 3yr. All 2014-2016 test periods are after the shift; mention in Problems 1 and 3 too.
 - **Snow case study** (`scripts/p2_case_snow.py`): Amherst 2020-10-31 clear sky but 0 kW until noon
   (albedo 0.87). Candidate for the video's "most interesting finding".
 - **Writeup doc** for the report and video: https://claude.ai/artifact/Bp7YJNJs7LyZsxEAQFpCGy
@@ -50,7 +62,7 @@ _Last updated: 2026-12-03_
 ## Next up (Problem 2: regression)
 1. ~~XGBoost~~ done; Jack still to go through `p2_xgboost.py` line by line.
 2. ~~MLP~~ done; Jack still to go through `p2_mlp.py` line by line.
-3. Cross-city zero-shot: train on one city, test on another.
+3. ~~Cross-city zero-shot~~ and ~~3yr vs 6yr ablation~~ done.
 4. An LSTM using `make_windows`. The spec's K=12 is longer than one day (11 readings), so either use
    `cross_day=True` or K ≤ 11, and state the choice.
 5. Then Problems 1 (classification), 3 (dimension reduction), 4 (semi-supervised learning) and 5 (transfer
