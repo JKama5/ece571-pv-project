@@ -15,6 +15,22 @@ uv pip install --python .venv/bin/python -e .
 
 The raw workbook is `data/raw/pv_data.xlsx`. It's converted to `data/processed/*.parquet` on first use.
 
+### GPU setup (Windows laptop, NVIDIA MX550)
+
+The deep models must be run on a GPU. On Windows, PyPI's `torch` is CPU-only, so install from PyTorch's
+CUDA index (copy the `cuXXX` part from pytorch.org → Get Started → Windows / Pip / CUDA):
+
+```powershell
+uv venv --python 3.11 .venv
+uv pip install -r requirements.txt --index-url https://download.pytorch.org/whl/cuXXX --extra-index-url https://pypi.org/simple
+uv pip install -e .
+.venv\Scripts\python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+```
+
+The last line should print `True NVIDIA GeForce MX550`. Update the NVIDIA driver first, and keep the laptop
+plugged in while training. Scripts pick the device with `"cuda" if torch.cuda.is_available() else "cpu"`,
+so the same code runs on CPU and GPU.
+
 ## Layout
 
 | Path | What |
