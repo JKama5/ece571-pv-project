@@ -43,6 +43,15 @@ _Last updated: 2026-12-03_
   except Santa Barbara (+20% worse). Cause: NSRDB cloud-type labels shift in 2016 in every city (code 0
   "clear" drops, code 1 "probably clear" jumps; clear-sky index flat). Without cloud-type columns SB 6yr
   = 3yr. All 2014-2016 test periods are after the shift; mention in Problems 1 and 3 too.
+- **Random forest (W06) + k-NN (W04)** (`scripts/p2_rf_knn.py`): RF lag Davis 10.22 (lowest MAE 4.64),
+  Amherst 16.22; k-NN weakest (Davis 13.80 k=10, Amherst 19.13 k=80).
+- **Sequence models (W15)** (`scripts/p2_sequence.py`): LSTM K=1/3/6/12, GRU K=12, XGBoost on flattened
+  windows; cross-day windows + new_day flag. Forecast (window only) beats persistence ~25% in both cities.
+  Amherst best overall: XGBoost on 6-reading window + weather at t, 14.25 ± 0.08 (vs 15.70 single-step).
+  LSTM/GRU never beat flattened XGBoost; LSTM gets worse with longer K in Davis.
+- **Course connections** to jackkamataris.com/ece571 lectures are in the writeup doc.
+- **Don't run two experiment scripts at once:** `log_result` reads and rewrites results.csv, so
+  simultaneous runs can drop rows (checked 2026-12-03: none were lost).
 - **Snow case study** (`scripts/p2_case_snow.py`): Amherst 2020-10-31 clear sky but 0 kW until noon
   (albedo 0.87). Candidate for the video's "most interesting finding".
 - **Writeup doc** for the report and video: https://claude.ai/artifact/Bp7YJNJs7LyZsxEAQFpCGy
@@ -63,9 +72,8 @@ _Last updated: 2026-12-03_
 1. ~~XGBoost~~ done; Jack still to go through `p2_xgboost.py` line by line.
 2. ~~MLP~~ done; Jack still to go through `p2_mlp.py` line by line.
 3. ~~Cross-city zero-shot~~ and ~~3yr vs 6yr ablation~~ done.
-4. An LSTM using `make_windows`. The spec's K=12 is longer than one day (11 readings), so either use
-   `cross_day=True` or K ≤ 11, and state the choice.
-5. Then Problems 1 (classification), 3 (dimension reduction), 4 (semi-supervised learning) and 5 (transfer
+4. ~~LSTM/GRU sequence models~~ done (cross_day=True, K up to 12). Problem 2 is complete.
+5. Next: Problems 1 (classification), 3 (dimension reduction), 4 (semi-supervised learning) and 5 (transfer
    from Davis 6yr to Amherst).
 
 The deadline is close (12/09), so the plan is one solid classical model and one deep model per problem
