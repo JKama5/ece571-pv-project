@@ -52,7 +52,7 @@ print("device:", DEVICE)
 
 df = add_features(load(city, span))
 split = get_split(city, span)
-weather = regression_features(lags=False)  # 37 weather / time / cloud columns, no lags
+weather = regression_features(lags=False)  # 34 weather / time / cloud columns, no lags
 
 # ---- scale everything with TRAINING-row statistics ----
 wx = StandardScaler().fit(df[weather].iloc[split.train])
@@ -157,7 +157,7 @@ for variant in ("forecast", "nowcast"):
             if seed == 0:
                 keep[(cell, variant, K)] = (pred, win["test"][3], hist)
 
-    # ---- 3. XGBoost on the same windows, flattened (K * 39 columns, + current weather for nowcast) ----
+    # ---- 3. XGBoost on the same windows, flattened (K * 36 columns, + current weather for nowcast) ----
     for K in KS:
         flat = {}
         for part in rows:
@@ -197,7 +197,7 @@ for ax, variant in zip(axes, ("forecast", "nowcast")):
     ax.set_xticks(KS); ax.set_xlabel("Window length K (readings)"); ax.set_ylabel("Test RMSE (kW)")
     ax.set_title(f"{variant}: " + ("window only (t-K..t-1)" if variant == "forecast" else "window + weather at t"))
     ax.legend(fontsize=8)
-fig.suptitle(f"Sequence models, {city} {span}: test RMSE vs window length (mean ± std, 3 seeds)")
+fig.suptitle(f"Sequence models, {city} {span}: test RMSE vs window length (mean Â± std, 3 seeds)")
 fig.tight_layout(); fig.savefig(FIG / f"p2_seq_rmse_vs_k_{tag}.png", dpi=200); plt.close(fig)
 
 # 2. learning curves, LSTM K = 12, both variants
