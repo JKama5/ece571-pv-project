@@ -2,34 +2,71 @@
 
 Five learning problems on the NSRDB solar irradiance + PV output data:
 classification, regression, dimension reduction, semi-supervised and transfer learning.
-Due 11:59 pm Wednesday 12/09/2026.
+ECE 571 final project (Jack Kamataris), due 11:59 pm Wednesday 12/09/2026.
+
+## What's in this repository
+
+| Path | What |
+|---|---|
+| `report/report.html`, `report/ECE571_PV_Report.docx` | The final report (open the HTML in a browser, or the .docx in Word / Google Docs) |
+| `docs/writeup.md` | Detailed working notes behind the report: every experiment, table and finding, with all 41 figures |
+| `docs/final_project.txt` | The assignment |
+| `data/raw/pv_data.xlsx` | The dataset (9 sheets: 5 cities, 3-year and 6-year spans) |
+| `src/pvproj/` | Shared code: loading, features, splits, metrics, models, results log |
+| `scripts/` | One script per experiment, plus `run_all.py` to reproduce everything |
+| `splits/` | The exact train / validation / test row indices every method used |
+| `results/results.csv` | Every run's metrics (all problems, all seeds); `results/figures/` has every figure |
+| `PROGRESS.md` | Project log: what was done, the key numbers, decisions made |
 
 ## Setup
 
-```bash
-uv venv --python 3.11 .venv
-uv pip install --python .venv/bin/python -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
-uv pip install --python .venv/bin/python -e .
-.venv/bin/python -m pytest          # checks data, splits and leakage rules
-```
+Python 3.11. An NVIDIA GPU is optional: every script picks `"cuda" if torch.cuda.is_available() else "cpu"`,
+so the same code runs on either (the deep models just train slower on CPU).
 
-The raw workbook is `data/raw/pv_data.xlsx`. It's converted to `data/processed/*.parquet` on first use.
-
-### GPU setup (Windows laptop, NVIDIA MX550)
-
-The deep models must be run on a GPU. On Windows, PyPI's `torch` is CPU-only, so install from PyTorch's
-CUDA index (copy the `cuXXX` part from pytorch.org → Get Started → Windows / Pip / CUDA):
+**Windows (PowerShell):**
 
 ```powershell
-uv venv --python 3.11 .venv
-uv pip install -r requirements.txt --index-url https://download.pytorch.org/whl/cuXXX --extra-index-url https://pypi.org/simple
-uv pip install -e .
-.venv\Scripts\python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+py -3.11 -m venv .venv
+.venv\Scripts\python -m pip install --upgrade pip
+# NVIDIA GPU: PyPI's torch is CPU-only on Windows, so use PyTorch's CUDA index (cu130 needs a recent driver;
+# pick the cuXXX matching your driver on pytorch.org -> Get Started). No GPU: drop the two --index-url options.
+.venv\Scripts\python -m pip install -r requirements.txt --index-url https://download.pytorch.org/whl/cu130 --extra-index-url https://pypi.org/simple
+.venv\Scripts\python -m pip install -e .
+.venv\Scripts\python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
+.venv\Scripts\activate
 ```
 
-The last line should print `True NVIDIA GeForce MX550`. Update the NVIDIA driver first, and keep the laptop
-plugged in while training. Scripts pick the device with `"cuda" if torch.cuda.is_available() else "cpu"`,
-so the same code runs on CPU and GPU.
+**Linux / macOS:**
+
+```bash
+python3.11 -m venv .venv && source .venv/bin/activate
+pip install --upgrade pip
+pip install -r requirements.txt     # Linux: PyPI's torch already includes CUDA. macOS: CPU only; XGBoost needs `brew install libomp`
+pip install -e .
+```
+
+The raw workbook is converted to `data/processed/*.parquet` the first time it's loaded (about a minute).
+
+## Reproducing everything
+
+```bash
+python scripts/run_all.py --quick   # tests + data overview + baselines + summary: checks the setup in ~5 minutes
+python scripts/run_all.py           # every experiment and figure, in order (~1.5 hours on a laptop GPU)
+python scripts/run_all.py --from p3 # resume from a step after an interruption
+```
+
+`run_all.py` runs the scripts one at a time, sets `CUBLAS_WORKSPACE_CONFIG=:4096:8` so PyTorch is
+deterministic on CUDA, and stops at the first error.
+
+**What to expect:**
+
+- New runs are **appended** to `results/results.csv`, which already holds the runs behind the report.
+  Summaries keep the latest run for each (problem, setup, method, seed), so a full re-run replaces them.
+- With seeds 0, 1, 2 the results reproduce exactly on the same hardware and library versions (the original
+  runs used Windows 11, torch 2.14.1+cu130, an NVIDIA MX550). On a different GPU, on CPU, or with other
+  versions, the neural-network and XGBoost numbers can differ in the last digits; the rankings and conclusions
+  in the report don't depend on that.
+- Ridge, k-NN, logistic regression and naive Bayes have no randomness, so they match exactly anywhere.
 
 ## Running each problem
 

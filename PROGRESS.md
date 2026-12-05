@@ -73,6 +73,14 @@ _Last updated: 2026-12-03_
   and at k = 10 except Amherst (negative transfer vs zero-shot there). Amherst k=100: pooled 17.66 vs
   zero-shot 18.52 vs few-shot 19.23. Zero-shot over-predicts in summer, under in winter at every target
   (consistent with tilt); recal slope ~1 (scale transfers).
+- **Code review page** for Jack: https://claude.ai/artifact/UpGXnwfuG7HWV5HPLW7Gy2 (208 blocks, lecture links,
+  47 likely questions, progress saved in the browser). Generator scripts live in the session scratchpad
+  (walk/build.py); rebuild it if the code changes.
+- **Report draft in Google Docs** (2026-12-03): "ECE 571 Final Report - PV Power Prediction",
+  https://docs.google.com/document/d/1z8AB8uZ8EMbgOwfgGjVaKZeLpomvunwHKk_G895Cm3Y/edit . Source is
+  report/report.html (pasted into Docs via Chrome); report/ECE571_PV_Report.docx is the Word version.
+  15 pages in Docs: needs trimming to 12, 2-3 grid-forecasting citations, Jack's own edits.
+- **Next:** slides for the 8-12 minute video (plan in the writeup doc), then record.
 - **All five problems have results.** Remaining: report + slides + video, Jack's line-by-line review.
 - **Course connections** to jackkamataris.com/ece571 lectures are in the writeup doc.
 - **Don't run two experiment scripts at once:** `log_result` reads and rewrites results.csv, so

@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Photovoltaic Power Prediction: Five Learning Paradigms on Multi-City Solar Data</title>
+<style>
+body{font-family:Calibri,Arial,sans-serif;font-size:10.5pt;line-height:1.2}
+h1{font-size:20pt;margin:0 0 4pt}
+h2{font-size:13pt;margin:10pt 0 3pt}
+h3{font-size:12pt;margin:10pt 0 3pt}
+p{margin:0 0 4pt}
+table{border-collapse:collapse;margin:4pt 0 4pt}
+th,td{border:1px solid #888;padding:2pt 5pt;font-size:9.5pt;vertical-align:top}
+th{background:#e8edf4}
+.cap{font-size:9pt;font-style:italic;margin:1pt 0 7pt}
+.meta{font-size:10.5pt;color:#333}
+.todo{color:#a00}
+</style></head><body>
+
+<h1>Photovoltaic Power Prediction: Five Learning Paradigms on Multi-City Solar Data</h1>
+<p class="meta">Jack Kamataris · ECE 571 Machine Learning · Final project report · December 2026<br>
+Code and results: https://github.com/JKama5/ece571-pv-project</p>
+
+<h2>Abstract</h2>
+<p>We predict and classify photovoltaic (PV) array output at five US sites from half-hourly satellite-derived weather, across the five paradigms the project asks for: classification, regression, dimension reduction, semi-supervised learning and transfer learning. Every method uses the same chronological whole-day splits, three seeds and leakage rules. With the last two readings of power as inputs, an MLP reaches a test RMSE of 9.58 kW in Davis (persistence: 14.81 kW), and XGBoost on a six-reading window reaches 14.25 kW in Amherst (persistence: 19.04 kW). Sky condition is classified at 0.83 balanced accuracy without any irradiance input. Three findings cut across the problems: the choice of features and history matters far more than the choice of model; dimension reduction and semi-supervised learning add little because about 400 labels already pin down a simple mapping; and the largest errors come from distribution shift: a change in the satellite cloud-type labels in 2016, a seasonal bias consistent with different panel tilts between cities, and snow covering the panels.</p>
+
+<h2>1. Background</h2>
+<p>Photovoltaic output cannot be scheduled the way a gas plant's can: it follows the sun and the clouds, and it can change by more than half within 30 minutes. In Amherst's cloudiest test week the array jumps from about 27 to 77 kW between two consecutive half-hour readings. Grid operators use very-short-term forecasts, minutes to an hour ahead, to balance load, smooth these ramps, avoid voltage flicker and decide when to charge or discharge storage <span class="todo">[citation]</span>. This project predicts a PV array's output 30 minutes ahead and studies how far those predictions carry across seasons, years and cities.</p>
+<p>Three questions run through the results: (1) how much of the output is predictable from current weather alone, and how much needs the array's own recent behavior; (2) what breaks when conditions change, whether a new city, a new year or the panels themselves; and (3) which methods from the course help with which question.</p>
+
+<h2>2. Data</h2>
+<p>The workbook has nine sheets: five cities with three years of data (Amherst 2018–2020; Davis, Huron, Santa Barbara and La Jolla 2014–2016) and four of those with six years (2011–2016). Each sheet has 11 readings a day, every 30 minutes from 10:00 to 15:00 local solar time, with no missing days: 12,056 rows for a 3-year sheet and 24,112 for a 6-year sheet. Inputs are NSRDB irradiance (GHI, DNI, DHI and their clear-sky values), cloud type, dew point, solar zenith angle, albedo, wind, precipitable water, humidity, temperature and pressure; the target is array output power in kW.</p>
+<table>
+<tr><th>Sheet</th><th>Mean power (kW)</th><th>Max power (kW)</th><th>Overcast / partly cloudy / clear</th><th>corr(power, GHI)</th></tr>
+<tr><td>Amherst 3yr</td><td>60.9</td><td>132.0</td><td>26% / 32% / 42%</td><td>0.80</td></tr>
+<tr><td>Davis 3yr</td><td>163.3</td><td>258.7</td><td>9% / 18% / 73%</td><td>0.97</td></tr>
+<tr><td>Huron 3yr</td><td>50.0</td><td>76.6</td><td>6% / 17% / 78%</td><td>0.94</td></tr>
+<tr><td>Santa Barbara 3yr</td><td>49.8</td><td>76.3</td><td>6% / 16% / 78%</td><td>0.74</td></tr>
+<tr><td>La Jolla 3yr</td><td>48.4</td><td>72.3</td><td>6% / 21% / 73%</td><td>0.85</td></tr>
+</table>
+<p class="cap">Table 1. Data summary (3-year sheets). Sky classes use the clear-sky index k = GHI / clear-sky GHI (Section 3). The 6-year sheets are within 1–2 points of their 3-year versions.</p>
+<p>Two properties shape everything that follows. First, array size varies 3.6× between cities (72 to 263 kW peak), so cross-city comparisons use normalized error. Second, Amherst is the hard site: it is overcast 26% of the time versus 6–9% elsewhere, and its power tracks GHI much less closely (r = 0.80 versus 0.97 in Davis). Albedo correlates +0.73 with power in Davis but −0.38 in Amherst, where high albedo means snow on the ground and on the panels.</p>
+<p><img src="../results/figures/data_power_vs_ghi.png" width="450"></p>
+<p class="cap">Figure 1. Output power versus GHI. Davis (left) follows irradiance closely; Amherst (right) scatters widely because of clouds and snow.</p>
+<p><b>Preprocessing.</b> Columns are renamed and a timestamp built. Amherst's four missing power readings (2020-07-06, 10:00–11:30) are interpolated within that day and flagged; flagged rows are never used as test targets. Engineered features: the clear-sky index k (clipped to 0–1.5); sin/cos encodings of hour, day of year and wind direction, so the ends of each cycle are neighbors; a one-hot encoding of cloud type over a fixed list of codes 0–12, so every city has the same columns; and power lags t−1 and t−2 computed within each day, so the 10:00 lags are missing rather than reaching back 19 hours to the previous afternoon. The calendar year is never an input. Scalers are always fit on training rows only.</p>
+
+<h2>3. Experimental setup</h2>
+<p><b>Splits.</b> Each sheet is split by whole days in date order: the first 80% of days for training and validation (validation = the last 10% of those), the last 20% for testing. Nothing is shuffled, because neighboring half-hours are not independent. The split indices are saved in the repository and reused by every method. For the 3-year sheets this gives 789 training days (2014-01-01 to 2016-02-28 for Davis), 88 validation days (to 2016-05-26) and 219 test days (2016-05-27 to 2016-12-31). One consequence to keep in mind: validation is always spring and testing summer to winter, so validation error is an imperfect guide to test error (Davis ridge: 23.6 versus 13.1 kW).</p>
+<p><b>Protocols.</b> Same-city (train and test within one sheet; Davis and Amherst as the spec suggests), cross-city zero-shot (train on Davis 6yr, test on other cities), and a 3-year versus 6-year ablation in which both models are tested on the same period and differ only in the history they train on.</p>
+<p><b>Metrics.</b> RMSE and MAE in kW, and nRMSE = RMSE / (max − min of the true test values) for comparisons across cities. Classification uses balanced accuracy (mean recall per class) and macro-F1, because clear sky dominates, plus confusion matrices. Every result is the mean ± standard deviation over seeds 0, 1 and 2.</p>
+<p><b>Leakage rules.</b> Hyperparameters are tuned on validation only; the test set is used once per seed for the final numbers. Tercile cut points and scalers come from training rows. GHI, clear-sky GHI and k are never inputs for the sky label.</p>
+
+<h2>4. Methods</h2>
+<p>All methods come from the course except where noted; Table 2 lists them by problem with the lecture each builds on.</p>
+<table>
+<tr><th>Problem</th><th>Classical methods</th><th>Deep methods (GPU)</th><th>Lectures</th></tr>
+<tr><td>1 Classification</td><td>Logistic regression, k-NN, RBF SVM, random forest, Gaussian naive Bayes, XGBoost</td><td>MLP with class-weighted cross-entropy</td><td>W02–W07, W13</td></tr>
+<tr><td>2 Regression</td><td>Persistence, ridge, k-NN, random forest, XGBoost; XGBoost on flattened windows</td><td>MLP; LSTM and GRU on K-reading windows</td><td>W03, W04, W06, W11, W13, W15</td></tr>
+<tr><td>3 Dimension reduction</td><td>PCA, kernel PCA; t-SNE and UMAP for maps</td><td>Autoencoder</td><td>W10, W13</td></tr>
+<tr><td>4 Semi-supervised</td><td>Self-training, harmonic label propagation, label spreading, co-training</td><td>Autoencoder pretraining then fine-tuning</td><td>W12, W13</td></tr>
+<tr><td>5 Transfer</td><td>Zero-shot, few-shot, output recalibration, pooled instance-weighted XGBoost</td><td>Fine-tuning the last layer or all layers</td><td>W13</td></tr>
+</table>
+<p class="cap">Table 2. Methods by problem. Boosting, transfer learning, autoencoders and t-SNE/UMAP go beyond the lectures.</p>
+<p><b>Baselines.</b> Persistence predicts that power stays what it was 30 minutes earlier; it is undefined at 10:00 and is scored on the other ten steps. Ridge is linear regression with an L2 penalty chosen by cross-validation on the training rows.</p>
+<p><b>Tree ensembles.</b> The random forest averages 300 deep trees grown on bootstrap samples with random feature subsets (bagging). XGBoost instead adds shallow trees in sequence, each fit to the residuals of the trees before it, scaled by a learning rate; trees handle the missing 10:00 lags natively and run on the GPU. Depth and learning rate are tuned on validation, and the number of trees is set by early stopping (100 rounds without validation improvement); each tree sees 80% of rows and features.</p>
+<p><b>Neural networks.</b> The MLP has two hidden ReLU layers (64 or 128 units) with dropout 0.1, trained with Adam on mean squared error with early stopping on validation. Missing lags are set to 0 with a missing-lag indicator, and inputs and target are standardized. The sequence models read the K readings before the target time (K = 1, 3, 6, 12) through a one-layer LSTM or GRU, then a small ReLU head; gradients are clipped at norm 1.0. Because a day has only 11 readings, K = 12 always reaches into the previous afternoon, so windows are allowed to cross the overnight gap and each row carries a "first reading of the day" flag. Two variants are compared: a true forecast that sees only the window, and a nowcast that also sees the weather at the target time.</p>
+<p>Problem-specific methods (reducers, semi-supervised and transfer methods) are described with their results. All deep models were trained on an NVIDIA GeForce MX550 laptop GPU; individual runs take 2–7 seconds.</p>
+
+<h2>5. Results</h2>
+
+<h3>5.1 Problem 1: classification</h3>
+<p>The sky label (overcast below k = 0.4, partly cloudy to 0.85, clear above) is learned from weather alone: GHI, clear-sky GHI and k are removed, and in the <i>strict</i> feature set so are DHI and DNI, because GHI ≈ DNI·cos(zenith) + DHI would rebuild the label. The regime label is the training-tercile bin of power (Davis cuts: 132.8 / 206.0 kW; Amherst: 27.8 / 87.3 kW).</p>
+<table>
+<tr><th>Setup</th><th>LogReg</th><th>k-NN</th><th>SVM</th><th>RF</th><th>NB</th><th>XGBoost</th><th>MLP</th></tr>
+<tr><td>Davis sky, strict</td><td>0.813</td><td>0.758</td><td>0.819</td><td>0.815</td><td>0.700</td><td><b>0.827</b></td><td>0.799</td></tr>
+<tr><td>Davis sky, + DHI/DNI</td><td>0.980</td><td>0.838</td><td>0.962</td><td>0.986</td><td>0.908</td><td><b>0.992</b></td><td>0.980</td></tr>
+<tr><td>Davis sky, strict, no cloud type</td><td>0.694</td><td>0.619</td><td>0.715</td><td>0.628</td><td>0.674</td><td><b>0.736</b></td><td>0.718</td></tr>
+<tr><td>Davis regime, with lags</td><td><b>0.965</b></td><td>0.907</td><td>0.957</td><td>0.959</td><td>0.776</td><td><b>0.965</b></td><td>0.960</td></tr>
+<tr><td>Amherst sky, strict</td><td>0.811</td><td>0.802</td><td>0.819</td><td>0.808</td><td>0.672</td><td>0.812</td><td><b>0.827</b></td></tr>
+<tr><td>Amherst sky, + DHI/DNI</td><td>0.987</td><td>0.888</td><td>0.975</td><td>0.984</td><td>0.936</td><td><b>0.989</b></td><td>0.985</td></tr>
+<tr><td>Amherst sky, strict, no cloud type</td><td>0.578</td><td>0.538</td><td>0.568</td><td>0.573</td><td>0.536</td><td><b>0.588</b></td><td>0.574</td></tr>
+<tr><td>Amherst regime, with lags</td><td>0.789</td><td>0.741</td><td>0.781</td><td><b>0.811</b></td><td>0.697</td><td>0.806</td><td>0.793</td></tr>
+</table>
+<p class="cap">Table 3. Test balanced accuracy (mean of 3 seeds; chance = 0.333). Regime without lags: Davis best 0.959, Amherst best 0.759.</p>
+<p>The best leak-free classifiers reach 0.83 on sky condition in both cities and 0.97 / 0.81 on regime. Apart from naive Bayes and k-NN, the classifiers finish within 0.03 of each other on 7 of the 8 leak-free setups, and logistic regression is within 0.02 of the best on 8 of the 10 setups: the class boundaries are close to linear in standardized weather. Naive Bayes is worst everywhere because its conditional-independence assumption fails on strongly correlated inputs (temperature and dew point, sin/cos pairs, 13 cloud columns); in Amherst it almost never predicts "partly cloudy" (recall 0.10). k-NN suffers from distance in 29–36 standardized dimensions.</p>
+<p><b>Hardest classes.</b> Errors are almost entirely between adjacent classes: in the best models' confusion matrices at most 8 of about 2,400 test rows skip a class. Partly cloudy and overcast blur together (Davis: 24% of partly cloudy rows predicted overcast, 19% of overcast predicted partly cloudy) because the classes are cuts on a continuous index and rows near a cut look alike. For regime, the medium band is hardest (Amherst recall 0.69 versus 0.84 low and 0.91 high), since it has a border on each side.</p>
+<p><img src="../results/figures/p1_confusion_sky_strict_davis_3yr.png" width="235"> <img src="../results/figures/p1_confusion_regime_lag_amherst_3yr.png" width="235"></p>
+<p class="cap">Figure 2. Row-normalized confusion matrices: Davis sky condition (XGBoost, strict features) and Amherst generation regime (random forest, with lags).</p>
+<p><b>Leakage and cloud type.</b> Adding DHI and DNI lifts balanced accuracy to 0.99, a direct demonstration of the leakage the spec warns about; the strict set is the honest result. Removing the cloud-type columns drops accuracy to 0.74 (Davis) and 0.59 (Amherst), so the satellite cloud classification carries most of the remaining signal: it is a near-proxy of the label without being computed from GHI.</p>
+
+<h3>5.2 Problem 2: regression</h3>
+<table>
+<tr><th>Method</th><th>Davis RMSE</th><th>Davis MAE</th><th>Amherst RMSE</th><th>Amherst MAE</th></tr>
+<tr><td>Persistence (10:30–15:00)</td><td>14.81</td><td>11.05</td><td>19.04</td><td>12.42</td></tr>
+<tr><td>Ridge</td><td>13.07</td><td>7.25</td><td>21.34</td><td>15.01</td></tr>
+<tr><td>k-NN, with lags</td><td>13.80</td><td>8.51</td><td>19.13</td><td>13.40</td></tr>
+<tr><td>XGBoost, no lags</td><td>11.98 ± 0.14</td><td>6.29</td><td>20.08 ± 0.05</td><td>14.06</td></tr>
+<tr><td>Random forest, with lags</td><td>10.22 ± 0.01</td><td><b>4.64</b></td><td>16.22 ± 0.01</td><td>10.37</td></tr>
+<tr><td>XGBoost, with lags</td><td>9.82 ± 0.12</td><td>4.86</td><td>15.70 ± 0.03</td><td>10.61</td></tr>
+<tr><td>MLP, with lags</td><td><b>9.58 ± 0.07</b></td><td>5.18</td><td>15.96 ± 0.11</td><td>10.92</td></tr>
+<tr><td>GRU, 12-reading window + current weather</td><td>10.36 ± 0.38</td><td>5.89</td><td>14.30 ± 0.31</td><td>9.73</td></tr>
+<tr><td>XGBoost, window + current weather</td><td>10.03 ± 0.03 (K = 3)</td><td>4.98</td><td><b>14.25 ± 0.08</b> (K = 6)</td><td><b>9.41</b></td></tr>
+</table>
+<p class="cap">Table 4. Same-city test error in kW (mean ± std over 3 seeds). nRMSE of the best models: Davis 0.038, Amherst 0.112.</p>
+<p>Once recent power is an input, every learned model except k-NN beats both baselines in both cities. Non-linearity is worth about 8% (ridge to XGBoost without lags in Davis), recent power another 18–22%. In Amherst the weather features alone cannot beat persistence (ridge 21.34, XGBoost 20.08 versus 19.04), while in Davis they can: cloudier weather makes the last reading more informative than current conditions. GHI accounts for 71% of XGBoost's split gain in Davis, power at t−1 for 11%. The MLP and XGBoost finish within 0.3 kW of each other and the winner flips by city; seed noise (at most 0.14 kW for XGBoost) is far smaller than the gaps between methods.</p>
+<p><b>Sequence models.</b> A true 30-minute-ahead forecast, which never sees the weather at the target time, beats persistence by about 25% in both cities (Davis 11.11 versus 14.81 kW; Amherst 13.86 versus 19.04 kW, on 10:30–15:00). In Amherst a 3–6-reading window improves the nowcast by 8% over a single reading, because clouds there evolve over one to three hours; in Davis window length barely matters and the LSTM gets slightly worse with longer windows. Adding the current weather helps Davis by 10% but adds nothing in Amherst on top of the recent history. LSTM and GRU come within 1–5% of XGBoost on the same flattened windows but never beat it, and vary more across seeds; with windows of at most 12 steps there is little long-range structure for a recurrent network to exploit. The 10:00 forecast is the weak point (Davis LSTM: 29 kW RMSE at 10:00 versus 11–16 kW the rest of the day), since only the previous afternoon is available.</p>
+<p><img src="../results/figures/p2_seq_rmse_vs_k_amherst_3yr.png" width="420"></p>
+<p class="cap">Figure 3. Amherst: test RMSE versus window length for the forecast (left) and nowcast (right) variants.</p>
+<p><b>Case study: snow.</b> On 2020-10-30 Amherst's albedo jumps from 0.13 to 0.87 at about 0 °C. On 2020-10-31 the sky is perfectly clear (GHI equal to clear-sky GHI) yet the array produces 0 kW until noon, then climbs to 88 kW as the snow clears. The lag model predicts 74 kW at 10:00, with no earlier reading that day to show the panels are covered, and recovers from 10:30 once the t−1 lag sees the zero. Snow rows are only 2.7% of the lag model's squared error, so snow is a vivid failure mode rather than the main error source; fast-moving clouds are.</p>
+<p><img src="../results/figures/p2_case_snow_amherst.png" width="430"></p>
+<p class="cap">Figure 4. Amherst, 29 October to 1 November 2020: clear sky, snow-covered panels, and the XGBoost prediction.</p>
+<p><b>Cross-city zero-shot.</b> A Davis 6yr model transfers only after power is divided by each city's capacity (its maximum training power); without this it predicts Davis-sized output and nRMSE is 1.2–1.3. With it, zero-shot XGBoost reaches nRMSE 0.062 (Huron), 0.081 (La Jolla), 0.121 (Santa Barbara) and 0.142 (Amherst), 1.2–1.7× worse than a model trained on the target city, and beats persistence except in Santa Barbara. Standardizing each city's features with its own statistics hurts every target, because irradiance in W/m² means the same thing everywhere.</p>
+<p><b>3-year versus 6-year history.</b> On the same 2016 test period, doubling the training history changes XGBoost RMSE by −4% (Davis) to +2% (Huron), and a history curve flattens after two years. Santa Barbara is the exception: 20% worse with six years (4.60 → 5.53 kW). Three explanations were tested. An array change was rejected (clear-sky output per unit of GHI is flat within ±1.5% from 2011 to 2016); an early-stopping artifact was rejected (six years is worse at every fixed tree count); a change in the cloud-type labels was confirmed. In 2016 the share of rows coded "clear" falls and "probably clear" jumps in every city (Santa Barbara: about 70% → 28% and 4% → 46%) while the clear-sky index barely moves. A model trained on 2011–2015 learned what the old codes meant; without the cloud-type columns, Santa Barbara's six-year model matches the three-year one (4.61 kW).</p>
+<p><img src="../results/figures/p2_cloud_code_shift.png" width="450"></p>
+<p class="cap">Figure 5. Share of rows labeled cloud type 0 ("clear") and 1 ("probably clear") by year. The labels shift in 2016 while the measured cloudiness does not.</p>
+
+<h3>5.3 Problem 3: dimension reduction</h3>
+<p>PCA, kernel PCA (RBF kernel, fit on a 3,000-row training subsample) and an autoencoder (encoder 64 → 32 → d) were fit without labels on training rows, for the strict sky features (29 dimensions) and the regression inputs with lags (37). PCA has no sharp elbow: 90% of the variance needs 15–17 components, and the spec's d = 10 keeps 73–75%.</p>
+<table>
+<tr><th>Setup</th><th>Raw</th><th>PCA d = 2 / 5 / 10</th><th>Kernel PCA d = 2 / 5 / 10</th><th>Autoencoder d = 2 / 5 / 10</th></tr>
+<tr><td>Davis sky, XGBoost (bal. acc.)</td><td><b>0.827</b></td><td>0.747 / 0.735 / 0.818</td><td>0.693 / 0.739 / 0.779</td><td>0.720 / 0.777 / 0.803</td></tr>
+<tr><td>Amherst sky, XGBoost (bal. acc.)</td><td>0.809</td><td>0.613 / 0.714 / <b>0.813</b></td><td>0.661 / 0.771 / 0.796</td><td>0.769 / 0.796 / 0.805</td></tr>
+<tr><td>Davis power, XGBoost (RMSE kW)</td><td><b>9.98</b></td><td>21.09 / 13.27 / 12.44</td><td>28.04 / 15.51 / 13.32</td><td>34.01 / 15.95 / 13.69</td></tr>
+<tr><td>Amherst power, XGBoost (RMSE kW)</td><td><b>16.17</b></td><td>20.21 / 18.68 / 18.47</td><td>22.76 / 19.34 / 18.89</td><td>24.27 / 19.96 / 18.24</td></tr>
+<tr><td>Held-out reconstruction MSE, Davis power</td><td>—</td><td>0.596 / 0.453 / 0.297</td><td>0.669 / 0.554 / 0.335</td><td>0.230 / 0.096 / 0.023</td></tr>
+</table>
+<p class="cap">Table 5. Reduce-then-predict versus raw features (mean of 3 seeds). Reconstruction MSE is in standardized units on test rows.</p>
+<p>Compression never helped. At d = 10, PCA keeps sky accuracy within 0.01 of raw features, but power RMSE gets 14–25% worse. The autoencoder reconstructs its inputs 12–26× more accurately than PCA at d = 10 yet predicts no better, and at d = 2 it predicts Davis power worse (34.0 versus 21.1 kW): keeping the most variance, or reconstructing best, is not the same as keeping what matters for the task. Power depends sharply on a few inputs (GHI and the lag) that compression mixes with dozens of weakly related columns. With 29–37 inputs and about 8,700 rows there is no curse of dimensionality to relieve.</p>
+<p><img src="../results/figures/p3_maps_amherst_3yr.png" width="480"></p>
+<p class="cap">Figure 6. Two-dimensional maps of Amherst's strict sky features (test rows), colored by sky class (top) and power (bottom). Trustworthiness: t-SNE 0.997, UMAP 0.994, autoencoder 0.969, kernel PCA 0.820, PCA 0.785.</p>
+<p>In the autoencoder, t-SNE and UMAP maps, clear rows form their own clusters while overcast and partly cloudy rows mix: the Problem 1 confusion pattern, visible without any labels.</p>
+
+<h3>5.4 Problem 4: semi-supervised learning</h3>
+<p>For each labeled fraction p ∈ {5, 10, 30, 50, 100}% a random p of training rows keeps its label (validation is cut the same way) and the test set stays complete. Power regression compares self-training XGBoost, harmonic label propagation on a 10-nearest-neighbor graph, and an MLP whose encoder is first pretrained as an autoencoder on all training rows; sky classification compares self-training, label spreading and co-training on two feature views. Each is paired with a supervised model trained on the same labeled rows.</p>
+<p><img src="../results/figures/p4_label_efficiency_amherst_3yr.png" width="420"></p>
+<p class="cap">Figure 7. Amherst label-efficiency curves: power nRMSE (left, lower is better) and sky macro-F1 (right). Dashed lines are supervised-only, solid lines semi-supervised.</p>
+<table>
+<tr><th>City and task</th><th>SSL method versus its baseline at 10% labels</th><th>Result</th><th>Seeds won</th></tr>
+<tr><td>Davis power</td><td>Autoencoder-pretrained MLP vs MLP</td><td>nRMSE 0.0460 → 0.0445 (−3.3%)</td><td>2 of 3</td></tr>
+<tr><td>Amherst power</td><td>Autoencoder-pretrained MLP vs MLP</td><td>nRMSE 0.1362 → 0.1338 (−1.8%)</td><td>2 of 3</td></tr>
+<tr><td>Amherst sky</td><td>Self-trained XGBoost vs XGBoost</td><td>macro-F1 0.785 → 0.798</td><td>3 of 3</td></tr>
+<tr><td>Davis sky</td><td>Self-trained XGBoost vs XGBoost</td><td>macro-F1 0.738 → 0.735</td><td>—</td></tr>
+</table>
+<p class="cap">Table 6. Does semi-supervised learning beat the 10%-supervised baseline? At 5% labels the autoencoder gain is about 4% in both cities and holds in every seed.</p>
+<p>Semi-supervised learning helps, but only modestly, and the reason is visible in the flat supervised curves: with 5% of the labels (434 rows), supervised logistic regression is already within 0.015 macro-F1 of using all 8,679 sky labels. Power is mostly irradiance times a capacity factor plus the last reading, and a few hundred examples pin that down. Autoencoder pretraining is the most reliable method because it only learns the shape of the inputs from unlabeled rows and never feeds wrong labels back in. Label propagation fails because its smoothness assumption fails: nearest neighbors in 34–37 standardized dimensions are often not similar in the ways that matter (k-NN was the weakest model in Problems 1 and 2), and Davis power nRMSE is 2.4× the supervised baseline at 5% labels. Co-training fails because its two conditions fail: the humidity/temperature/wind view is weak on its own, so its confident mistakes, up to 4,000 pseudo-labels, swamp the 434–868 real ones.</p>
+
+<h3>5.5 Problem 5: transfer learning</h3>
+<p>The source is Davis 6yr. The targets are Amherst (as the spec suggests) plus Huron, Santa Barbara and La Jolla, each with only k ∈ {10, 50, 100, 500, 1000} labeled readings. Baselines are zero-shot (the Davis model as is) and few-shot (ridge, XGBoost or an MLP trained only on the k samples). Transfer methods are linear and seasonal recalibration of the Davis prediction, fine-tuning the Davis MLP (last layer only, or all layers, for a fixed number of epochs since there is no target validation set), and XGBoost on the pooled data with the target rows carrying 20% of the weight.</p>
+<table>
+<tr><th>Target</th><th>k</th><th>Zero-shot</th><th>Best few-shot</th><th>Best transfer</th><th>Gain vs few-shot</th><th>Gain vs zero-shot</th><th>All target data</th></tr>
+<tr><td>Amherst</td><td>10</td><td><b>18.52</b></td><td>27.03</td><td>18.79 (pooled)</td><td>+8.24</td><td>−0.27</td><td>16.17</td></tr>
+<tr><td>Amherst</td><td>50</td><td>18.52</td><td>22.29</td><td><b>18.15</b> (fine-tune last layer)</td><td>+4.14</td><td>+0.37</td><td>16.17</td></tr>
+<tr><td>Amherst</td><td>100</td><td>18.52</td><td>19.23</td><td><b>17.66</b> (pooled)</td><td>+1.57</td><td>+0.86</td><td>16.17</td></tr>
+<tr><td>Huron</td><td>100</td><td>4.13</td><td>3.92</td><td><b>3.04</b> (fine-tune all)</td><td>+0.87</td><td>+1.09</td><td>2.62</td></tr>
+<tr><td>Santa Barbara</td><td>100</td><td>8.81</td><td>7.35</td><td><b>7.09</b> (fine-tune all)</td><td>+0.26</td><td>+1.72</td><td>4.62</td></tr>
+<tr><td>La Jolla</td><td>100</td><td>5.62</td><td>5.41</td><td><b>4.64</b> (pooled)</td><td>+0.77</td><td>+0.97</td><td>4.16</td></tr>
+</table>
+<p class="cap">Table 7. Target test RMSE in kW (mean of 3 seeds) and transfer gain in kW (positive = transfer helped). Results for k = 10, 50, 500 and 1000 at every target are in the repository.</p>
+<p>Transfer beats both baselines at k = 50 and 100 at all four targets, and at k = 10 at three of them. Amherst at k = 10 is negative transfer relative to zero-shot: with ten labels every adjustment adds more noise than it removes. At k = 100 the best Amherst model is 4.7% better than zero-shot and 8% better than the best target-only model, in all three seeds; the other targets gain 17–26% over zero-shot.</p>
+<p><img src="../results/figures/p5_bias_by_month.png" width="420"></p>
+<p class="cap">Figure 8. Mean error of the Davis model per test month, as a fraction of capacity: zero-shot (left) and after seasonal recalibration with 50 labels (right).</p>
+<p><b>What transferred.</b> Scale transferred: the recalibration slope fit with 1,000 target readings is 0.91–1.04, so after capacity normalization the Davis output is already on the right scale. The seasonal shape did not: the zero-shot model over-predicts in May–August and under-predicts in October–December at every target, by up to 0.15 of capacity at Santa Barbara in May. This matches a difference in panel geometry: Davis's clear-sky output per unit of GHI varies only 7% from June to December, versus 35–44% at the other sites, which is what tilted panels facing the low winter sun would produce. This is an inference from the data, not a known array specification. A seasonal recalibration fitted on 50 labels removes the bias for Huron and La Jolla and roughly halves it for Santa Barbara, but makes Amherst worse, probably because Amherst's errors are driven more by clouds and snow than by season.</p>
+
+<h2>6. Discussion</h2>
+<p><b>Features and history matter more than the model.</b> In every problem the spread between reasonable models is small compared with the effect of the inputs: adding two power lags cuts regression error 18–22%; adding DHI/DNI or removing cloud type moves sky balanced accuracy by 0.09–0.22; the best classical and deep models finish within 0.3 kW (Problem 2) or 0.03 balanced accuracy (Problem 1) of each other. Where history carries information about evolving clouds (Amherst), a short window helps; where the sky is usually clear (Davis), it does not.</p>
+<p><b>Labels and dimensions are not the bottleneck.</b> Problems 3 and 4 both ask whether more structure from unlabeled data helps, and both answer "a little at most". The mapping from irradiance to output is simple and well covered by a few hundred labeled rows, and 29–37 inputs pose no curse of dimensionality, so compression discards information and pseudo-labels add noise. The one consistently useful unsupervised step was autoencoder pretraining, which never asserts a label.</p>
+<p><b>Distribution shift causes the largest errors.</b> Three shifts explain most failures found here, each traced with a targeted check: the 2016 relabeling of satellite cloud types (feature shift over time), a seasonal bias consistent with different panel tilts (shift between sites), and snow on the panels (a physical state no input describes). Capacity normalization fixes the simplest shift, array size, and short histories let a model react to the panel state it cannot observe directly.</p>
+<p><b>Simple baselines are strong.</b> Persistence is hard to beat at 30 minutes in sunny Davis, and the Davis model applied unchanged is the best Amherst predictor when only ten local labels exist. Reporting these comparisons, including the negative-transfer case, is part of the result.</p>
+
+<h2>7. Limitations</h2>
+<p>Validation is always spring and testing summer to winter, so hyperparameters tuned on validation may not be the best for the test season. Tuning grids were small, and the cross-city, ablation and transfer runs reused the Davis-tuned settings. All 2014–2016 test periods fall after the 2016 cloud-label change. Capacity is approximated by maximum training power. The panel-tilt explanation is inferred from the data. Kernel PCA used a single kernel width; semi-supervised and fine-tuning settings were fixed rather than tuned; each label fraction and k used one random sample per seed. Results are for five sites with 11 midday readings per day and may not extend to early morning and late afternoon.</p>
+
+<h2>8. Reproducibility</h2>
+<p>Environment: Windows 11, Python 3.11, PyTorch 2.14.1 (CUDA 13.0 build) on an NVIDIA GeForce MX550 (2 GB), XGBoost 3.2.0, scikit-learn 1.9.1; exact versions are pinned in requirements.txt. Seeds 0, 1 and 2 are fixed for Python, NumPy, PyTorch and every model, and PyTorch runs in deterministic mode (re-running the MLP reproduced its results digit for digit). The split indices are saved in splits/. Every run appends its metrics, hyperparameters and git commit to results/results.csv, and each experiment is one script in scripts/ (the README lists the command for each problem and its running time).</p>
+
+<h2>9. Use of AI assistance</h2>
+<p>I used Claude Code (Anthropic) as a coding assistant throughout this project. It helped set up the data pipeline (loading, cleaning, feature engineering, chronological splits and metrics), write the experiment script for each method, generate the figures, and draft the notes and text that I edited into this report. I reviewed and can explain every line of the submitted code. All design decisions about splits, leakage rules and the methods compared were checked against the assignment, and every reported metric comes from runs I executed on my own laptop GPU and can reproduce with the fixed seeds and saved split indices in the repository.</p>
+
+<h2>References</h2>
+<p>[1] ECE 571 Final Project specification, "Photovoltaic (Solar) Power Prediction on Large-Scale Spatiotemporal Data", 2026.</p>
+<p>[2] T. Chen and C. Guestrin, "XGBoost: A Scalable Tree Boosting System," Proc. KDD, 2016.</p>
+<p>[3] F. Pedregosa et al., "Scikit-learn: Machine Learning in Python," JMLR 12, 2011.</p>
+<p>[4] A. Paszke et al., "PyTorch: An Imperative Style, High-Performance Deep Learning Library," NeurIPS, 2019.</p>
+<p>[5] S. Hochreiter and J. Schmidhuber, "Long Short-Term Memory," Neural Computation 9(8), 1997.</p>
+<p>[6] A. Blum and T. Mitchell, "Combining Labeled and Unlabeled Data with Co-Training," Proc. COLT, 1998.</p>
+<p>[7] National Solar Radiation Database (NSRDB), National Renewable Energy Laboratory.</p>
+<p class="todo">[8] Add 2–3 sources on very-short-term PV forecasting for grid operations (Section 1).</p>
+</body></html>

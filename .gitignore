@@ -5,3 +5,6 @@ __pycache__/
 data/processed/
 .omc/
 *.egg-info/
+
+# report build intermediate (same as report.html with images inlined)
+report/report_inline.html
