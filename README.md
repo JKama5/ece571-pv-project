@@ -6,6 +6,7 @@ ECE 571 final project (Jack Kamataris), due 11:59 pm Wednesday 12/09/2026.
 
 - **Video presentation:** https://www.youtube.com/watch?v=6Mch96zK8c8 (also in [`video/`](video/))
 - **Report:** [`report/ECE571_Final_Report_Kamataris.pdf`](report/ECE571_Final_Report_Kamataris.pdf)
+- **Slides:** [`presentation/ECE571_Final_Presentation_Kamataris.pptx`](presentation/ECE571_Final_Presentation_Kamataris.pptx)
 
 ## What's in this repository
 
@@ -13,6 +14,7 @@ ECE 571 final project (Jack Kamataris), due 11:59 pm Wednesday 12/09/2026.
 |---|---|
 | `video/` | Link to the video presentation |
 | `report/` | The final report (PDF) |
+| `presentation/` | The slides used in the video (PowerPoint) |
 | `data/raw/pv_data.xlsx` | The dataset (9 sheets: 5 cities, 3-year and 6-year spans) |
 | `src/pvproj/` | Shared code: loading, features, splits, metrics, models, results log |
 | `scripts/` | One script per experiment, plus `run_all.py` to reproduce everything |
