@@ -8,7 +8,8 @@ The test set is always the full, fully labeled test split.
 Two base tasks, each with supervised-only baselines (trained on the same labeled rows) and
 semi-supervised (SSL) methods that also use the unlabeled rows:
 
-power regression (Problem 2 inputs with lags; RMSE):
+power regression (Problem 2 inputs with lags; RMSE). A withheld label is a missing power reading, so the
+lags that would come from it are hidden too (hide_lags); the test set keeps its real lags:
   sup_xgboost       XGBoost on labeled rows only
   selftrain_xgboost self-training: fit, predict the unlabeled rows with 5 subsampled models, add the
                     50% with the lowest disagreement as pseudo-labels, refit; 3 rounds
@@ -79,10 +80,33 @@ def label_mask(n, p, seed, salt):
 
 # ======================= power regression =======================
 REG_FEATS = regression_features(lags=True)
-xs = StandardScaler().fit(to_matrix(train, REG_FEATS))   # unsupervised: features only
-X = {k: xs.transform(to_matrix(p, REG_FEATS)).astype(np.float32) for k, p in (("train", train), ("val", val), ("test", test))}
 Y = {k: p["power"].to_numpy() for k, p in (("train", train), ("val", val), ("test", test))}
-ys = StandardScaler().fit(Y["train"].reshape(-1, 1))     # target scale for the MLPs
+
+
+def hide_lags(part, labeled):
+    """A withheld label is a power reading we do not have, so it cannot be a lag input either.
+    Rows are consecutive readings, so row i's lag1 is row i-1's power and lag2 is row i-2's (lags at 10:00
+    are already missing). Set a lag to missing when the reading it comes from is unlabeled."""
+    part = part.copy()
+    src1 = np.r_[False, labeled[:-1]]            # was the reading 30 min earlier labeled?
+    src2 = np.r_[False, False, labeled[:-2]]     # and the one 60 min earlier?
+    part.loc[~src1, "power_lag1"] = np.nan
+    part.loc[~src2, "power_lag2"] = np.nan
+    return part
+
+
+def power_inputs(lab, vlab):
+    """Inputs for one (p, seed): train/val lags hidden where their source label is withheld; the test set
+    keeps its real lags (in deployment the meter works). Scalers see only what is available."""
+    tr, va = hide_lags(train, lab), hide_lags(val, vlab)
+
+    def matrix(part):
+        # to_matrix flags a missing lag1; a hidden lag2 also needs its own flag, or its 0 fill looks like 0 kW
+        return np.column_stack([to_matrix(part, REG_FEATS), part["power_lag2"].isna().to_numpy(np.float32)])
+    xs = StandardScaler().fit(matrix(tr))   # unsupervised: features only
+    f = lambda part: xs.transform(matrix(part)).astype(np.float32)
+    ys = StandardScaler().fit(Y["train"][lab].reshape(-1, 1))   # target scale from labeled rows only
+    return {"train": f(tr), "val": f(va), "test": f(test)}, ys
 
 
 def reg_selftrain(Xl, yl, Xu, Xv, yv, seed, rounds=3, keep=0.5):
@@ -121,7 +145,7 @@ class Regressor(nn.Module):
         return self.head(self.encoder(x)).squeeze(-1)
 
 
-def reg_mlp(Xl, yl, Xv, yv, seed, pretrain_X=None):
+def reg_mlp(Xl, yl, Xv, yv, seed, X, ys, pretrain_X=None):
     set_seed(seed)
     net = Regressor(Xl.shape[1]).to(DEVICE)
     if pretrain_X is not None:
@@ -186,18 +210,19 @@ for p in FRACS:
         lab = label_mask(len(train), p, seed, 1)
         vlab = label_mask(len(val), p, seed, 2)
         # ---------- power regression ----------
+        X, ys = power_inputs(lab, vlab)
         Xl, yl, Xu = X["train"][lab], Y["train"][lab], X["train"][~lab]
         Xv, yv = X["val"][vlab], Y["val"][vlab]
         runs = {
             "sup_xgboost": lambda: make_xgb(seed, max_depth=5, learning_rate=0.1).fit(
                 Xl, yl, eval_set=[(Xv, yv)], verbose=False).predict(X["test"]),
-            "sup_mlp": lambda: reg_mlp(Xl, yl, Xv, yv, seed),
+            "sup_mlp": lambda: reg_mlp(Xl, yl, Xv, yv, seed, X, ys),
         }
         if p < 1.0:  # with every label kept, SSL has nothing extra to use
             runs |= {
                 "selftrain_xgboost": lambda: reg_selftrain(Xl, yl, Xu, Xv, yv, seed).predict(X["test"]),
                 "labelprop_knn": lambda: reg_labelprop(X["train"], Y["train"], lab, X["test"]),
-                "ae_pretrain_mlp": lambda: reg_mlp(Xl, yl, Xv, yv, seed, pretrain_X=X["train"]),
+                "ae_pretrain_mlp": lambda: reg_mlp(Xl, yl, Xv, yv, seed, X, ys, pretrain_X=X["train"]),
             }
         for name, fn in runs.items():
             t0 = time.perf_counter()
